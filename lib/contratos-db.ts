@@ -104,7 +104,10 @@ export async function buscarContrato(id: number) {
   );
   const historico = await query(
     `SELECT id, acao, usuario, campo, antes, depois, em FROM historico_alteracoes
-      WHERE entidade = 'contrato' AND entidade_id = $1 ORDER BY em DESC, id DESC LIMIT 200`,
+      WHERE entidade = 'contrato' AND entidade_id = $1
+        -- só o que aconteceu depois da criação deste contrato (ignora resto de um cadastro antigo com o mesmo número)
+        AND em >= (SELECT criado_em FROM locacoes WHERE id = $1)
+      ORDER BY em DESC, id DESC LIMIT 200`,
     [id]
   );
   return { ...res.rows[0], documentos: docs.rows, historico: historico.rows as LinhaHistorico[] };

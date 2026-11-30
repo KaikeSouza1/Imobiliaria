@@ -30,9 +30,14 @@ export async function listarClientes(f: FiltrosClientes) {
     const p = `$${params.length}`;
     const digitos = apenasDigitos(palavra);
     let porDoc = "";
+    // Telefone: aceita "(42) 9", "42 9976", "99760145"... (compara só os dígitos, a partir de 2)
+    if (digitos.length >= 2) {
+      params.push(`%${digitos}%`);
+      porDoc += ` OR regexp_replace(coalesce(c.telefone, ''), '[^0-9]', '', 'g') LIKE $${params.length}`;
+    }
     if (digitos.length >= 3 && digitos.length === palavra.replace(/[.\-/]/g, "").length) {
       params.push(`%${digitos}%`);
-      porDoc = ` OR c.cpf_cnpj LIKE $${params.length}`;
+      porDoc += ` OR c.cpf_cnpj LIKE $${params.length}`;
     }
     cond.push(`(f_busca(c.nome) LIKE f_busca(${p}) OR f_busca(c.codigo) LIKE f_busca(${p}) OR f_busca(c.numero_pasta) LIKE f_busca(${p})${porDoc})`);
   }
@@ -160,7 +165,9 @@ export async function buscarCliente(id: number) {
     ),
     query(
       `SELECT id, acao, usuario, campo, antes, depois, em FROM historico_alteracoes
-        WHERE entidade = 'cliente' AND entidade_id = $1 ORDER BY em DESC, id DESC LIMIT 200`,
+        WHERE entidade = 'cliente' AND entidade_id = $1
+          AND em >= (SELECT criado_em FROM clientes WHERE id = $1)
+        ORDER BY em DESC, id DESC LIMIT 200`,
       [id]
     ),
   ]);
