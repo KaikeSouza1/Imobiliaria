@@ -408,6 +408,21 @@ Pedido do desenvolvedor em 25/11/2026: os modelos que a equipe usa em Word (past
 
 Os dados de teste foram apagados. Conferi o visual das buscas em tela, com e sem clientes cadastrados.
 
+## 4.7 Registro: vincular inquilinos ao proprietário sem contrato
+
+Pedido do desenvolvedor em 30/11/2026. A migração `007` criou a tabela `vinculos_clientes` (proprietário, inquilino, imóvel opcional, observação, quem criou e quando).
+
+- **No painel do proprietário** há a seção "Inquilinos deste proprietário", com o botão **Vincular inquilino**. O formulário pede o inquilino (busca com sugestões; também dá para cadastrar um novo ali mesmo), o imóvel (opcional, com foto) e uma observação (opcional).
+- **A lista mostra dois tipos de inquilino:** os ligados à mão ("Vínculo manual", com botão de remover) e os que já aparecem por contrato de locação do proprietário (com o número de contratos). Quem tem os dois aparece uma vez só.
+- **No painel do inquilino** aparece "Esta pessoa é inquilina de", com os proprietários ligados à mão.
+- **Regras:**
+  - a mesma pessoa não é ligada duas vezes ao mesmo proprietário e imóvel;
+  - uma pessoa não pode ser ligada a ela mesma;
+  - ao vincular, o sistema marca o cadastro como inquilino e como proprietário.
+- **Remover um vínculo** não apaga nenhum cadastro nem contrato. Um cadastro com vínculos não pode ser excluído, e a mensagem informa quantos existem.
+- **Rotas:** `POST /api/admin/clientes/[id]/vinculos` e `DELETE /api/admin/clientes/[id]/vinculos?vinculo_id=`. Elas ficam atrás do mesmo bloqueio de acesso do módulo.
+- **Verificação:** o teste ponta a ponta passou em 19 de 19 checagens, cobrindo vínculo sem contrato, duplicidade, a própria pessoa, cadastros inexistentes, vínculo por contrato, painéis dos dois lados, bloqueio de exclusão e remoção. Os dados de teste foram apagados.
+
 ## 5. O que preciso de você antes de fases específicas
 
 1. ~~Antes da Fase 1: extensões e banco de teste~~ (resolvido: produção liberada).

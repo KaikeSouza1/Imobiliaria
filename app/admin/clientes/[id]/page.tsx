@@ -9,6 +9,7 @@ import {
 import EnvioDocumentos from "@/components/documentos/EnvioDocumentos";
 import ItemDocumento, { type DocumentoResumo } from "@/components/documentos/ItemDocumento";
 import type { ClienteCarregado } from "@/components/clientes/FormCliente";
+import VinculosInquilinos, { type VinculoLinha, type InquilinoPorContrato } from "@/components/clientes/VinculosInquilinos";
 import { enderecoCompleto } from "@/lib/clientes";
 import { rotuloStatus } from "@/lib/contratos";
 import { formatarCpfCnpj, formatarData, formatarMoeda } from "@/lib/texto";
@@ -37,6 +38,9 @@ interface Painel extends ClienteCarregado {
   contratos: ContratoDoCliente[];
   imoveis: ImovelDoCliente[];
   documentos: DocumentoResumo[];
+  vinculos_inquilinos: VinculoLinha[];
+  vinculos_proprietarios: VinculoLinha[];
+  inquilinos_por_contrato: InquilinoPorContrato[];
 }
 
 const COR_STATUS: Record<string, string> = { ativo: "bg-green-600", encerrado: "bg-gray-500", rescindido: "bg-red-600" };
@@ -198,6 +202,16 @@ function PainelCliente() {
           </div>
         )}
       </div>
+
+      {/* INQUILINOS VINCULADOS (com ou sem contrato) */}
+      <VinculosInquilinos
+        clienteId={c.id}
+        ehProprietario={c.eh_proprietario}
+        vinculosInquilinos={c.vinculos_inquilinos}
+        vinculosProprietarios={c.vinculos_proprietarios}
+        inquilinosPorContrato={c.inquilinos_por_contrato}
+        onMudou={() => setVersao((v) => v + 1)}
+      />
 
       {/* IMÓVEIS (proprietário) */}
       {(c.eh_proprietario || c.imoveis.length > 0) && (

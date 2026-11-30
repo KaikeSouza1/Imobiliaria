@@ -78,7 +78,7 @@ export async function resumoClientes() {
 export async function buscarCliente(id: number) {
   const r = await query("SELECT * FROM clientes WHERE id = $1", [id]);
   if (!r.rows[0]) return null;
-  const [contratos, imoveis, documentos] = await Promise.all([
+  const [contratos, imoveis, documentos, vinculosInq, vinculosProp, inqPorContrato] = await Promise.all([
     query(
       `SELECT l.id, l.codigo, l.tipo, l.status, l.valor_aluguel, l.valor_venda, l.data_inicio, l.data_fim,
               CASE WHEN l.inquilino_id = $1 THEN 'inquilino' ELSE 'proprietario' END AS papel,
@@ -102,8 +102,83 @@ export async function buscarCliente(id: number) {
          FROM documentos WHERE cliente_id = $1 AND removido_em IS NULL ORDER BY incluido_em DESC`,
       [id]
     ),
+    // Inquilinos ligados manualmente a este proprietário (sem contrato)
+    query(
+      `SELECT v.id AS vinculo_id, v.observacao, v.criado_em, c.id AS cliente_id, c.codigo, c.nome, c.telefone,
+              i.id AS imovel_id, i.codigo AS imovel_codigo, i.titulo AS imovel_titulo
+         FROM vinculos_clientes v
+         JOIN clientes c ON c.id = v.inquilino_id
+         LEFT JOIN imoveis i ON i.id = v.imovel_id
+        WHERE v.proprietario_id = $1
+        ORDER BY c.nome`,
+      [id]
+    ),
+    // Proprietários aos quais esta pessoa (inquilino) foi ligada manualmente
+    query(
+      `SELECT v.id AS vinculo_id, v.observacao, v.criado_em, c.id AS cliente_id, c.codigo, c.nome, c.telefone,
+              i.id AS imovel_id, i.codigo AS imovel_codigo, i.titulo AS imovel_titulo
+         FROM vinculos_clientes v
+         JOIN clientes c ON c.id = v.proprietario_id
+         LEFT JOIN imoveis i ON i.id = v.imovel_id
+        WHERE v.inquilino_id = $1
+        ORDER BY c.nome`,
+      [id]
+    ),
+    // Inquilinos que já aparecem por contrato de locação deste proprietário
+    query(
+      `SELECT c.id AS cliente_id, c.codigo, c.nome, c.telefone, COUNT(*)::int AS contratos
+         FROM locacoes l
+         JOIN clientes c ON c.id = l.inquilino_id
+        WHERE l.proprietario_id = $1 AND l.tipo = 'locacao'
+        GROUP BY c.id, c.codigo, c.nome, c.telefone
+        ORDER BY c.nome`,
+      [id]
+    ),
   ]);
-  return { ...r.rows[0], contratos: contratos.rows, imoveis: imoveis.rows, documentos: documentos.rows };
+  return {
+    ...r.rows[0],
+    contratos: contratos.rows,
+    imoveis: imoveis.rows,
+    documentos: documentos.rows,
+    vinculos_inquilinos: vinculosInq.rows,
+    vinculos_proprietarios: vinculosProp.rows,
+    inquilinos_por_contrato: inqPorContrato.rows,
+  };
+}
+
+// Liga um inquilino a um proprietário sem criar contrato. Imóvel e observação são opcionais.
+export async function vincularInquilino(
+  proprietarioId: number,
+  d: { inquilino_id: number; imovel_id?: number | null; observacao?: string | null },
+  usuario: string
+) {
+  if (proprietarioId === d.inquilino_id) throw new ErroCliente("O inquilino não pode ser a própria pessoa do proprietário.");
+  return transacao(async (c) => {
+    const prop = await c.query("UPDATE clientes SET eh_proprietario = TRUE, atualizado_em = NOW() WHERE id = $1 RETURNING id", [proprietarioId]);
+    if (!prop.rows[0]) throw new ErroCliente("Proprietário não encontrado.", 404);
+    const inq = await c.query("UPDATE clientes SET eh_inquilino = TRUE, atualizado_em = NOW() WHERE id = $1 RETURNING id", [d.inquilino_id]);
+    if (!inq.rows[0]) throw new ErroCliente("Inquilino não encontrado.", 404);
+    if (d.imovel_id) {
+      const im = await c.query("SELECT 1 FROM imoveis WHERE id = $1", [d.imovel_id]);
+      if (!im.rows[0]) throw new ErroCliente("O imóvel selecionado não existe mais.", 404);
+    }
+    try {
+      const r = await c.query(
+        `INSERT INTO vinculos_clientes (proprietario_id, inquilino_id, imovel_id, observacao, criado_por)
+         VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+        [proprietarioId, d.inquilino_id, d.imovel_id || null, (d.observacao || "").trim().slice(0, 500) || null, usuario]
+      );
+      return { id: r.rows[0].id as number };
+    } catch (e) {
+      if ((e as { code?: string }).code === "23505") throw new ErroCliente("Este inquilino já está vinculado a este proprietário" + (d.imovel_id ? " neste imóvel." : "."), 409);
+      throw e;
+    }
+  });
+}
+
+export async function removerVinculo(proprietarioId: number, vinculoId: number) {
+  const r = await query("DELETE FROM vinculos_clientes WHERE id = $1 AND (proprietario_id = $2 OR inquilino_id = $2) RETURNING id", [vinculoId, proprietarioId]);
+  if (!r.rows[0]) throw new ErroCliente("Vínculo não encontrado.", 404);
 }
 
 function traduzirErro(e: unknown): never {
@@ -151,15 +226,17 @@ export async function excluirCliente(id: number) {
   const v = await query(
     `SELECT (SELECT COUNT(*) FROM locacoes WHERE inquilino_id = $1 OR proprietario_id = $1)::int AS contratos,
             (SELECT COUNT(*) FROM imoveis WHERE proprietario_id = $1)::int AS imoveis,
-            (SELECT COUNT(*) FROM documentos WHERE cliente_id = $1)::int AS documentos`,
+            (SELECT COUNT(*) FROM documentos WHERE cliente_id = $1)::int AS documentos,
+            (SELECT COUNT(*) FROM vinculos_clientes WHERE proprietario_id = $1 OR inquilino_id = $1)::int AS vinculos`,
     [id]
   );
-  const { contratos, imoveis, documentos } = v.rows[0];
-  if (contratos || imoveis || documentos) {
+  const { contratos, imoveis, documentos, vinculos } = v.rows[0];
+  if (contratos || imoveis || documentos || vinculos) {
     const partes = [
       contratos && `${contratos} contrato(s)`,
       imoveis && `${imoveis} imóvel(is)`,
       documentos && `${documentos} documento(s)`,
+      vinculos && `${vinculos} vínculo(s) com inquilino/proprietário`,
     ].filter(Boolean);
     throw new ErroCliente(`Este cliente tem ${partes.join(", ")} vinculado(s) e não pode ser excluído.`, 409);
   }
