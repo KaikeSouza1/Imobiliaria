@@ -26,6 +26,10 @@ export interface InquilinoPorContrato {
   nome: string;
   telefone: string | null;
   contratos: number;
+  imovel_id?: number | null;
+  imovel_codigo?: string | null;
+  imovel_titulo?: string | null;
+  imovel_imagem?: string | null;
 }
 
 // Liga inquilinos a um proprietário sem precisar criar contrato. Também mostra os que já vêm de contratos.
@@ -194,12 +198,25 @@ export default function VinculosInquilinos({
           ))}
           {soContrato.map((i) => (
             <div key={i.cliente_id} className="flex items-center gap-3 bg-gray-50 rounded-xl px-4 py-3">
-              <div className="w-9 h-9 rounded-full bg-blue-100 text-blue-800 text-xs font-black flex items-center justify-center flex-shrink-0">
-                {i.nome.split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase()}
-              </div>
+              {i.imovel_id ? (
+                <a href={`/admin/imovel/${i.imovel_id}`} target="_blank" rel="noopener noreferrer" className="flex-shrink-0" title="Abrir os dados do imóvel em outra aba">
+                  {i.imovel_imagem
+                    // eslint-disable-next-line @next/next/no-img-element
+                    ? <img src={i.imovel_imagem} alt="" loading="lazy" className="w-20 h-14 rounded-lg object-cover bg-gray-100" />
+                    : <div className="w-20 h-14 rounded-lg bg-gray-100 text-gray-300 flex items-center justify-center"><ImageOff size={18} /></div>}
+                </a>
+              ) : (
+                <div className="w-9 h-9 rounded-full bg-blue-100 text-blue-800 text-xs font-black flex items-center justify-center flex-shrink-0">
+                  {i.nome.split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase()}
+                </div>
+              )}
               <div className="flex-1 min-w-0">
                 <Link href={`/admin/clientes/${i.cliente_id}`} className="font-bold text-sm text-gray-900 hover:text-green-700">{i.nome}</Link>
                 <p className="text-xs text-gray-500">{[numeroCodigo(i.codigo), i.telefone].filter(Boolean).join(" · ")}</p>
+                {i.imovel_id && (
+                  <a href={`/admin/imovel/${i.imovel_id}`} target="_blank" rel="noopener noreferrer" title="Abrir os dados do imóvel em outra aba"
+                    className="inline-flex items-center gap-1 text-xs text-gray-700 font-bold hover:text-green-700 mt-0.5"><Home size={11} /> {i.imovel_codigo ? `#${i.imovel_codigo} ` : ""}{i.imovel_titulo} <ExternalLink size={10} className="text-gray-400" /></a>
+                )}
               </div>
               <Link href={`/admin/busca?cliente_id=${i.cliente_id}`}
                 className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-blue-100 text-blue-800 flex items-center gap-1"><FileText size={10} /> {i.contratos} contrato(s)</Link>

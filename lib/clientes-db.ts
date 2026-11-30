@@ -144,9 +144,15 @@ export async function buscarCliente(id: number) {
     ),
     // Inquilinos que já aparecem por contrato de locação deste proprietário
     query(
-      `SELECT c.id AS cliente_id, c.codigo, c.nome, c.telefone, COUNT(*)::int AS contratos
+      `SELECT c.id AS cliente_id, c.codigo, c.nome, c.telefone, COUNT(*)::int AS contratos,
+              -- imóvel do contrato mais recente, para mostrar a foto ao lado do nome
+              (array_agg(i.id ORDER BY l.data_inicio DESC NULLS LAST, l.id DESC) FILTER (WHERE i.id IS NOT NULL))[1] AS imovel_id,
+              (array_agg(i.codigo ORDER BY l.data_inicio DESC NULLS LAST, l.id DESC) FILTER (WHERE i.id IS NOT NULL))[1] AS imovel_codigo,
+              (array_agg(i.titulo ORDER BY l.data_inicio DESC NULLS LAST, l.id DESC) FILTER (WHERE i.id IS NOT NULL))[1] AS imovel_titulo,
+              (array_agg(i.imagem_url ORDER BY l.data_inicio DESC NULLS LAST, l.id DESC) FILTER (WHERE i.id IS NOT NULL))[1] AS imovel_imagem
          FROM locacoes l
          JOIN clientes c ON c.id = l.inquilino_id
+         LEFT JOIN imoveis i ON i.id = l.imovel_id
         WHERE l.proprietario_id = $1 AND l.tipo = 'locacao'
         GROUP BY c.id, c.codigo, c.nome, c.telefone
         ORDER BY c.nome`,
