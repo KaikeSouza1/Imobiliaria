@@ -478,7 +478,7 @@ Pedidos da equipe da imobiliária após o primeiro uso, tratados em um lote só.
 
 **Risco encontrado (a resolver)**
 - No login, quando uma conta da tabela `usuarios` ainda não tem senha, **a primeira senha digitada vira a senha oficial**. Hoje a conta `andre` está **sem senha**, e ela é gestora. Quem digitar "andre" no login com qualquer senha assume a conta e passa a ver CPFs e documentos. As outras cinco contas já têm senha.
-- Antes de abrir o módulo aos corretores, o André deve entrar e definir a senha, ou a conta deve ser bloqueada até lá.
+- **Resolvido em 30/11/2026:** o login de conta de gestão sem senha passou a ser recusado (`andre` fica bloqueado até ter senha, e `portoadmin` segue entrando). Contas de corretor sem senha continuam com o primeiro acesso. Para liberar o André, é preciso definir a senha dele no banco.
 - As senhas dos corretores continuam guardadas em texto puro no banco.
 
 ## 5. O que preciso de você antes de fases específicas

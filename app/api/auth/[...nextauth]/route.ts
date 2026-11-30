@@ -1,6 +1,7 @@
 import NextAuth, { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { query } from "@/lib/db";
+import { ehGestor } from "@/lib/permissoes";
 
 // Separamos as opções para podermos importar em outros lugares (como na API do CRM)
 export const authOptions: NextAuthOptions = {
@@ -32,6 +33,9 @@ export const authOptions: NextAuthOptions = {
             
             // PRIMEIRO ACESSO: Se a senha for nula no banco, a senha digitada se torna a senha oficial
             if (!corretor.password) {
+              // Conta de gestão sem senha NÃO pode ser "assumida" por quem digitar o usuário: fica bloqueada
+              // até a senha ser definida pelo administrador. (Contas de corretor seguem com o primeiro acesso.)
+              if (ehGestor(user)) return null;
               await query("UPDATE usuarios SET password = $1 WHERE username = $2", [pass, user]);
               return { id: corretor.id.toString(), name: corretor.nome, email: `${user}@portoiguacu.com`, role: "corretor", username: user };
             }
