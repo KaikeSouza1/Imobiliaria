@@ -11,11 +11,14 @@ export default function EnvioDocumentos({
   tipoInicial = "contrato_assinado",
   onConcluido,
   desabilitado,
+  acoes,
 }: {
   vinculo: Partial<Vinculo>;
   tipoInicial?: TipoDocumento;
   onConcluido?: () => void;
   desabilitado?: boolean;
+  /** botões extras na mesma linha (ex.: gerar documento) */
+  acoes?: React.ReactNode;
 }) {
   const [tipo, setTipo] = useState<TipoDocumento>(tipoInicial);
   const [enviando, setEnviando] = useState<string | null>(null);
@@ -43,7 +46,8 @@ export default function EnvioDocumentos({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+      <div className="flex flex-wrap gap-2 items-center">
+        {acoes}
         <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoDocumento)} disabled={bloqueado}
           className="bg-gray-50 border border-gray-200 px-3 py-2.5 rounded-xl text-xs font-bold outline-none focus:border-green-500">
           {TIPOS_DOCUMENTO.map((t) => <option key={t} value={t}>{ROTULO_TIPO_DOCUMENTO[t]}</option>)}

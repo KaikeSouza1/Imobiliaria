@@ -173,7 +173,7 @@ function Busca() {
                 <label className={CLASSE_LABEL}>Status</label>
                 <select value={filtros.status} onChange={(e) => set("status", e.target.value)} className={CLASSE_INPUT}>
                   <option value="">Todos</option>
-                  {STATUS_CONTRATO.map((s) => <option key={s} value={s}>{filtros.tipo ? rotuloStatus(s, filtros.tipo) : `${rotuloStatus(s, "locacao")} / ${rotuloStatus(s, "venda")}`}</option>)}
+                  {STATUS_CONTRATO.map((s) => <option key={s} value={s}>{rotuloStatus(s)}</option>)}
                 </select>
               </div>
               <div className="lg:col-span-2">

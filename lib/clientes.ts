@@ -48,6 +48,7 @@ export interface DadosCliente {
   data_nascimento: string | null;
   estado_civil: string | null;
   profissao: string | null;
+  numero_pasta: string | null;
   email: string | null;
   telefone: string | null;
   cep: string | null;
@@ -119,6 +120,7 @@ export function validarCliente(body: unknown): ResultadoCliente {
       data_nascimento: nascimento,
       estado_civil: estadoCivil,
       profissao: texto(b.profissao, 100),
+      numero_pasta: texto(b.numero_pasta, 30),
       email: email?.toLowerCase() ?? null,
       telefone: texto(b.telefone, 50),
       cep: cep || null,

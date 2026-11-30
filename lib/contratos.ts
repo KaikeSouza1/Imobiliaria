@@ -5,6 +5,15 @@ import { erroCpfCnpj } from "./clientes";
 export const STATUS_CONTRATO = ["ativo", "encerrado", "rescindido"] as const;
 export const FINALIDADES = ["residencial", "comercial"] as const;
 export const ORIGENS = ["sistema", "legado"] as const;
+export const GARANTIAS = ["fiador", "caucao", "seguro_fianca", "titulo_capitalizacao", "sem_garantia"] as const;
+export type Garantia = (typeof GARANTIAS)[number];
+export const ROTULO_GARANTIA: Record<Garantia, string> = {
+  fiador: "Fiador",
+  caucao: "Caução (depósito)",
+  seguro_fianca: "Seguro-fiança",
+  titulo_capitalizacao: "Título de capitalização",
+  sem_garantia: "Sem garantia",
+};
 export const TIPOS_CONTRATO = ["locacao", "venda"] as const;
 export type TipoContrato = (typeof TIPOS_CONTRATO)[number];
 export const ROTULO_TIPO: Record<TipoContrato, string> = { locacao: "Locação", venda: "Venda" };
@@ -19,16 +28,10 @@ export const ROTULO_STATUS: Record<StatusContrato, string> = {
   rescindido: "Rescindido",
 };
 
-// Na venda os mesmos três status têm outro significado.
-export const ROTULO_STATUS_VENDA: Record<StatusContrato, string> = {
-  ativo: "Em andamento",
-  encerrado: "Concluída",
-  rescindido: "Cancelada",
-};
-
-export function rotuloStatus(status: string, tipo: string | null | undefined): string {
-  const mapa = tipo === "venda" ? ROTULO_STATUS_VENDA : ROTULO_STATUS;
-  return mapa[status as StatusContrato] ?? status;
+// Locação e venda usam as mesmas palavras (uma só por status), para não confundir quem filtra:
+// Ativo = em andamento, Encerrado = concluído, Rescindido = cancelado. A etiqueta Locação/Venda diferencia os tipos.
+export function rotuloStatus(status: string, _tipo?: string | null): string {
+  return ROTULO_STATUS[status as StatusContrato] ?? status;
 }
 
 export interface NovoCliente {
@@ -39,6 +42,11 @@ export interface NovoCliente {
 }
 
 export interface DadosContrato {
+  garantia_tipo: Garantia | null;
+  garantia_valor: number | null;
+  garantia_obs: string | null;
+  fiador_id: number | null;
+  novo_fiador: NovoCliente | null;
   tipo: TipoContrato;
   valor_venda: number | null;
   forma_pagamento: string | null;
@@ -130,6 +138,20 @@ export function validarContrato(body: unknown): ResultadoValidacao {
   const imovel_codigo_legado = imovel_id ? null : texto(b.imovel_codigo_legado, 50);
   const imovel_endereco_legado = imovel_id ? null : texto(b.imovel_endereco_legado, 255);
 
+  // Garantia (só locação)
+  const garantiaTxt = texto(b.garantia_tipo, 30);
+  let garantia_tipo: Garantia | null = null;
+  if (!venda && garantiaTxt) {
+    if ((GARANTIAS as readonly string[]).includes(garantiaTxt)) garantia_tipo = garantiaTxt as Garantia;
+    else erros.push("Tipo de garantia inválido.");
+  }
+  const garantiaNum = b.garantia_valor === "" || b.garantia_valor == null ? null : Number(b.garantia_valor);
+  if (!venda && garantiaNum !== null && (!Number.isFinite(garantiaNum) || garantiaNum < 0)) erros.push("Valor da garantia inválido.");
+  const garantia_valor = !venda && garantiaNum !== null && Number.isFinite(garantiaNum) && garantiaNum >= 0 ? Math.round(garantiaNum * 100) / 100 : null;
+  const comFiador = !venda && garantia_tipo === "fiador";
+  const fiador_id = comFiador ? inteiro(b.fiador_id) : null;
+  const novo_fiador = comFiador && !fiador_id ? novoCliente(b.novo_fiador, erros, "fiador") : null;
+
   const inquilino_id = inteiro(b.inquilino_id);
   const novo_inquilino = inquilino_id ? null : novoCliente(b.novo_inquilino, erros, "inquilino");
   const proprietario_id = inteiro(b.proprietario_id);
@@ -177,6 +199,7 @@ export function validarContrato(body: unknown): ResultadoValidacao {
   if (origem === "sistema") {
     if (!imovel_id) erros.push("Selecione o imóvel.");
     if (!data_inicio) erros.push(venda ? "Informe a data do contrato." : "Informe a data de início.");
+    if (comFiador && !fiador_id && !novo_fiador) erros.push("Garantia por fiador: informe o fiador.");
     if (venda ? !valor_venda : valor_aluguel <= 0) erros.push(venda ? "Informe o valor da venda." : "Informe o valor do aluguel.");
   } else {
     if (!codigo) erros.push("Contrato antigo precisa do código que está na lista impressa.");
@@ -190,6 +213,11 @@ export function validarContrato(body: unknown): ResultadoValidacao {
   return {
     ok: true,
     dados: {
+      garantia_tipo,
+      garantia_valor,
+      garantia_obs: !venda ? texto(b.garantia_obs, 2000) : null,
+      fiador_id,
+      novo_fiador,
       tipo,
       valor_venda,
       forma_pagamento: venda ? texto(b.forma_pagamento, 2000) : null,

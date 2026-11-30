@@ -141,8 +141,10 @@ describe("contrato de venda", () => {
   it("código automático e rótulos por tipo", () => {
     expect(codigoAutomatico(7, "venda")).toBe("VD-00007");
     expect(codigoAutomatico(7)).toBe("CT-00007");
-    expect(rotuloStatus("encerrado", "venda")).toBe("Concluída");
+    // uma só palavra por status, igual para locação e venda
+    expect(rotuloStatus("encerrado", "venda")).toBe("Encerrado");
     expect(rotuloStatus("encerrado", "locacao")).toBe("Encerrado");
-    expect(rotuloStatus("ativo", "venda")).toBe("Em andamento");
+    expect(rotuloStatus("ativo", "venda")).toBe("Ativo");
+    expect(rotuloStatus("rescindido")).toBe("Rescindido");
   });
 });

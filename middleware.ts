@@ -1,9 +1,9 @@
 import { withAuth } from "next-auth/middleware";
 import { NextResponse } from "next/server";
-import { podeUsarModuloContratos, rotaDoModuloContratos } from "@/lib/permissoes";
+import { acessoNegadoNoModulo, rotaDoModuloContratos } from "@/lib/permissoes";
 
 export default withAuth(
-  // Módulo de contratos: só os usuários liberados em lib/permissoes.ts.
+  // Módulo de contratos: gestores fazem tudo; os demais só consultam (ver lib/permissoes.ts).
   function middleware(req) {
     const caminho = req.nextUrl.pathname;
     if (!rotaDoModuloContratos(caminho)) return NextResponse.next();
@@ -13,7 +13,7 @@ export default withAuth(
       // Rotas de API respondem 401 em JSON (as próprias rotas também conferem a sessão).
       return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
     }
-    if (!podeUsarModuloContratos(token.username)) {
+    if (acessoNegadoNoModulo(token.username, caminho, req.method)) {
       if (caminho.startsWith("/api/")) {
         return NextResponse.json({ error: "Você não tem acesso a este módulo." }, { status: 403 });
       }

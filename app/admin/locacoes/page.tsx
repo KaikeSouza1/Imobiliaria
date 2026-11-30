@@ -26,6 +26,7 @@ interface ContratoLista {
   imovel_id: number | null;
   imovel_codigo: string | null;
   imovel_titulo: string | null;
+  imovel_imagem: string | null;
   imovel_endereco: string | null;
   imovel_bairro: string | null;
   imovel_cidade: string | null;
@@ -40,6 +41,7 @@ interface Resposta {
   total: number;
   pagina: number;
   paginas: number;
+  pode_gerir?: boolean;
   resumo?: {
     total: number; ativos: number; receita_mensal: number; reajustes_30_dias: number;
     vendas: number; vendas_em_andamento: number; vendas_concluidas: number; volume_vendido: number;
@@ -109,20 +111,23 @@ export default function ContratosPage() {
           </h1>
           <p className="text-gray-500 text-sm mt-1 ml-7">Locações e vendas: partes, imóvel e documentos</p>
         </div>
-        <div className="flex gap-2 flex-wrap">
-          <Link href="/admin/locacoes/novo?legado=1"
-            className="bg-white border border-gray-200 hover:border-green-300 hover:bg-green-50 text-gray-700 px-5 py-3 rounded-xl font-bold flex items-center gap-2 transition-all">
-            <Archive size={18} /> Contrato Antigo
+        {/* Três ações na mesma linha, alinhadas à direita com a caixa de busca do topo */}
+        {dados?.pode_gerir !== false && (
+        <div className="flex items-center gap-2 md:flex-nowrap flex-wrap">
+          <Link href="/admin/locacoes/novo?legado=1" title="Cadastrar contrato antigo (lista impressa)"
+            className="whitespace-nowrap bg-white border border-gray-200 hover:border-green-300 hover:bg-green-50 text-gray-700 px-4 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 transition-all">
+            <Archive size={16} /> Antigo
           </Link>
           <Link href="/admin/locacoes/novo?tipo=venda"
-            className="bg-white border border-gray-200 hover:border-green-300 hover:bg-green-50 text-gray-700 px-5 py-3 rounded-xl font-bold flex items-center gap-2 transition-all">
-            <Handshake size={18} /> Novo Contrato de Venda
+            className="whitespace-nowrap bg-white border border-gray-200 hover:border-green-300 hover:bg-green-50 text-gray-700 px-4 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 transition-all">
+            <Handshake size={16} /> Venda
           </Link>
           <Link href="/admin/locacoes/novo"
-            className="bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white px-6 py-3 rounded-xl font-bold flex items-center gap-2 shadow-lg hover:shadow-xl transition-all active:scale-95">
-            <Plus size={20} strokeWidth={3} /> Novo Contrato de Locação
+            className="whitespace-nowrap bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white px-5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 shadow-md transition-all active:scale-95">
+            <Plus size={16} strokeWidth={3} /> Locação
           </Link>
         </div>
+        )}
       </div>
 
       {/* TIPO: todos / locação / venda */}
@@ -146,17 +151,17 @@ export default function ContratosPage() {
           <div className="bg-gradient-to-br from-orange-50 to-orange-100 p-5 rounded-2xl border border-orange-200">
             <CalendarClock className="text-orange-700 mb-2" size={24} />
             <p className="text-3xl font-black text-orange-900">{resumo.vendas_em_andamento}</p>
-            <p className="text-xs font-bold text-orange-700 uppercase tracking-wider">Em andamento</p>
+            <p className="text-xs font-bold text-orange-700 uppercase tracking-wider">Ativas</p>
           </div>
           <div className="bg-gradient-to-br from-green-50 to-green-100 p-5 rounded-2xl border border-green-200">
             <KeyRound className="text-green-700 mb-2" size={24} />
             <p className="text-3xl font-black text-green-900">{resumo.vendas_concluidas}</p>
-            <p className="text-xs font-bold text-green-700 uppercase tracking-wider">Concluídas</p>
+            <p className="text-xs font-bold text-green-700 uppercase tracking-wider">Encerradas</p>
           </div>
           <div className="bg-gradient-to-br from-emerald-50 to-emerald-100 p-5 rounded-2xl border border-emerald-200">
             <Wallet className="text-emerald-700 mb-2" size={24} />
             <p className="text-2xl font-black text-emerald-900">{formatarMoeda(resumo.volume_vendido)}</p>
-            <p className="text-xs font-bold text-emerald-700 uppercase tracking-wider">Vendido (concluídas)</p>
+            <p className="text-xs font-bold text-emerald-700 uppercase tracking-wider">Vendido (encerradas)</p>
           </div>
         </div>
       )}
@@ -238,7 +243,7 @@ export default function ContratosPage() {
                 <button onClick={() => set("status", "")} className={chip(!filtros.status)}>Todos</button>
                 {STATUS_CONTRATO.map((s) => (
                   <button key={s} onClick={() => set("status", s)} className={chip(filtros.status === s)}>
-                    {filtros.tipo ? rotuloStatus(s, filtros.tipo) : `${rotuloStatus(s, "locacao")} / ${rotuloStatus(s, "venda")}`}
+                    {rotuloStatus(s)}
                   </button>
                 ))}
               </div>
@@ -320,9 +325,23 @@ export default function ContratosPage() {
                         <p className="font-bold text-gray-800 flex items-center gap-1"><User size={12} className="text-gray-400" /> {l.inquilino_nome || "—"}</p>
                         <p className="text-xs text-gray-500 mt-1">{l.tipo === "venda" ? "Vend." : "Prop."}: {l.proprietario_nome || "—"}</p>
                       </td>
-                      <td className="py-4 px-4 max-w-xs">
-                        <p className="font-bold text-gray-800 truncate flex items-center gap-1"><Home size={12} className="text-gray-400 flex-shrink-0" /> {imovel}</p>
-                        <p className="text-xs text-gray-500 truncate mt-1">{endereco || "—"}</p>
+                      <td className="py-4 px-4 max-w-sm">
+                        <div className="flex items-center gap-3">
+                          {l.imovel_id ? (
+                            <a href={`/admin/imovel/${l.imovel_id}`} target="_blank" rel="noopener noreferrer" title="Abrir os dados do imóvel em outra aba" className="flex-shrink-0">
+                              {l.imovel_imagem
+                                // eslint-disable-next-line @next/next/no-img-element
+                                ? <img src={l.imovel_imagem} alt="" loading="lazy" className="w-16 h-12 rounded-lg object-cover bg-gray-100" />
+                                : <div className="w-16 h-12 rounded-lg bg-gray-100 text-gray-300 flex items-center justify-center"><Home size={16} /></div>}
+                            </a>
+                          ) : <div className="w-16 h-12 rounded-lg bg-gray-50 text-gray-300 flex items-center justify-center flex-shrink-0"><Home size={16} /></div>}
+                          <div className="min-w-0">
+                            <p className="font-bold text-gray-800 truncate">{imovel}</p>
+                            {l.imovel_id ? (
+                              <a href={`/admin/imovel/${l.imovel_id}`} target="_blank" rel="noopener noreferrer" className="text-xs text-gray-500 hover:text-green-700 truncate block" title="Abrir os dados do imóvel em outra aba">{endereco || "—"}</a>
+                            ) : <p className="text-xs text-gray-500 truncate">{endereco || "—"}</p>}
+                          </div>
+                        </div>
                       </td>
                       <td className="py-4 px-4 font-black text-green-700 whitespace-nowrap">{formatarMoeda(l.tipo === "venda" ? l.valor_venda : l.valor_aluguel)}{l.tipo === "venda" ? "" : <span className="text-[10px] text-gray-400 font-bold">/mês</span>}</td>
                       <td className="py-4 px-4 text-gray-600 whitespace-nowrap">{l.tipo === "venda" ? formatarData(l.data_inicio) : formatarData(l.proximo_reajuste)}</td>
@@ -330,8 +349,10 @@ export default function ContratosPage() {
                         <div className="flex justify-end gap-2">
                           <Link href={`/admin/locacoes/${l.id}`} title="Detalhes"
                             className="p-2 bg-green-100 hover:bg-green-200 text-green-700 rounded-lg transition-all"><Eye size={14} /></Link>
-                          <Link href={`/admin/locacoes/editar/${l.id}`} title="Editar"
-                            className="p-2 bg-blue-100 hover:bg-blue-200 text-blue-700 rounded-lg transition-all"><Edit size={14} /></Link>
+                          {dados.pode_gerir !== false && (
+                            <Link href={`/admin/locacoes/editar/${l.id}`} title="Editar"
+                              className="p-2 bg-blue-100 hover:bg-blue-200 text-blue-700 rounded-lg transition-all"><Edit size={14} /></Link>
+                          )}
                         </div>
                       </td>
                     </tr>

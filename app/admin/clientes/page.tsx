@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, Search, X, Users, UserCheck, Home, Loader2, ChevronLeft, ChevronRight, SlidersHorizontal, Eye, Edit } from "lucide-react";
+import { numeroCodigo } from "@/lib/texto";
 
 interface ClienteLista {
   id: number;
@@ -11,8 +12,9 @@ interface ClienteLista {
   documento: string;
   telefone: string | null;
   email: string | null;
-  cidade: string | null;
-  uf: string | null;
+  numero_pasta: string | null;
+  inquilinos: { id: number; nome: string }[];
+  proprietarios: { id: number; nome: string }[];
   eh_inquilino: boolean;
   eh_proprietario: boolean;
   total_contratos: number;
@@ -24,6 +26,7 @@ interface Resposta {
   total: number;
   pagina: number;
   paginas: number;
+  pode_gerir?: boolean;
   resumo?: { total: number; inquilinos: number; proprietarios: number };
 }
 
@@ -75,10 +78,12 @@ export default function ClientesPage() {
           </h1>
           <p className="text-gray-500 text-sm mt-1 ml-7">Inquilinos e proprietários: dados pessoais, documentos e endereços</p>
         </div>
-        <Link href="/admin/clientes/novo"
-          className="bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white px-6 py-3 rounded-xl font-bold flex items-center gap-2 shadow-lg hover:shadow-xl transition-all active:scale-95">
-          <Plus size={20} strokeWidth={3} /> Novo Cliente
-        </Link>
+        {dados?.pode_gerir !== false && (
+          <Link href="/admin/clientes/novo"
+            className="bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white px-6 py-3 rounded-xl font-bold flex items-center gap-2 shadow-lg hover:shadow-xl transition-all active:scale-95">
+            <Plus size={20} strokeWidth={3} /> Novo Cliente
+          </Link>
+        )}
       </div>
 
       {resumo && (
@@ -119,7 +124,7 @@ export default function ClientesPage() {
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
             <input value={busca} onChange={(e) => { setBusca(e.target.value); setPagina(1); }}
               className="w-full pl-9 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium outline-none focus:border-green-500 focus:bg-white transition-all"
-              placeholder="Nome, código, CPF/CNPJ ou cidade..." />
+              placeholder="Nome, número, telefone, CPF ou pasta..." />
           </div>
           <div className="flex gap-2">
             {[["", "Todos"], ["inquilino", "Inquilinos"], ["proprietario", "Proprietários"]].map(([v, r]) => (
@@ -148,9 +153,10 @@ export default function ClientesPage() {
                 <tr className="text-left text-[10px] font-black text-gray-400 uppercase tracking-widest border-b border-gray-100 bg-gray-50/60">
                   <th className="py-3 px-5">Cliente</th>
                   <th className="py-3 px-4">Tipo</th>
-                  <th className="py-3 px-4">Contato</th>
-                  <th className="py-3 px-4">Cidade</th>
-                  <th className="py-3 px-4">Vínculos</th>
+                  <th className="py-3 px-4">Telefone</th>
+                  <th className="py-3 px-4">Inquilino / Proprietário</th>
+                  <th className="py-3 px-4">Pasta</th>
+                  <th className="py-3 px-4">Contratos</th>
                   <th className="py-3 px-5 text-right">Ações</th>
                 </tr>
               </thead>
@@ -159,7 +165,7 @@ export default function ClientesPage() {
                   <tr key={c.id} className="border-b border-gray-50 hover:bg-green-50/30 transition-colors">
                     <td className="py-4 px-5">
                       <Link href={`/admin/clientes/${c.id}`} className="font-black text-gray-900 hover:text-green-700">{c.nome}</Link>
-                      <p className="text-xs text-gray-500">{[c.codigo, c.documento].filter(Boolean).join(" · ")}</p>
+                      <p className="text-xs text-gray-400 font-bold">Nº {numeroCodigo(c.codigo)}</p>
                     </td>
                     <td className="py-4 px-4">
                       <div className="flex gap-1 flex-wrap">
@@ -167,8 +173,23 @@ export default function ClientesPage() {
                         {c.eh_proprietario && <span className="px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-orange-100 text-orange-800">Proprietário</span>}
                       </div>
                     </td>
-                    <td className="py-4 px-4 text-gray-600 text-xs">{c.telefone || c.email || "—"}</td>
-                    <td className="py-4 px-4 text-gray-600 text-xs">{[c.cidade, c.uf].filter(Boolean).join("/") || "—"}</td>
+                    <td className="py-4 px-4 text-gray-700 text-xs font-semibold whitespace-nowrap">{c.telefone || c.email || "—"}</td>
+                    <td className="py-4 px-4 text-xs max-w-[16rem]">
+                      {/* quem é inquilino deste proprietário (e de quem aluga o inquilino), sem abrir outra tela */}
+                      {c.inquilinos.length === 0 && c.proprietarios.length === 0 ? <span className="text-gray-300">—</span> : (
+                        <div className="space-y-1">
+                          {c.inquilinos.length > 0 && (
+                            <p className="flex flex-wrap gap-1 items-center"><span className="text-[9px] font-black uppercase text-orange-700">Inquilinos</span>
+                              {c.inquilinos.map((q) => <Link key={q.id} href={`/admin/clientes/${q.id}`} className="px-2 py-0.5 rounded-full bg-green-50 text-green-800 font-bold hover:bg-green-100">{q.nome}</Link>)}</p>
+                          )}
+                          {c.proprietarios.length > 0 && (
+                            <p className="flex flex-wrap gap-1 items-center"><span className="text-[9px] font-black uppercase text-green-700">Aluga de</span>
+                              {c.proprietarios.map((q) => <Link key={q.id} href={`/admin/clientes/${q.id}`} className="px-2 py-0.5 rounded-full bg-orange-50 text-orange-800 font-bold hover:bg-orange-100">{q.nome}</Link>)}</p>
+                          )}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-4 px-4 text-gray-600 text-xs">{c.numero_pasta || "—"}</td>
                     <td className="py-4 px-4 text-gray-600 text-xs whitespace-nowrap">
                       {c.total_contratos} contrato{c.total_contratos !== 1 ? "s" : ""}
                       {c.total_imoveis > 0 && ` · ${c.total_imoveis} imóve${c.total_imoveis !== 1 ? "is" : "l"}`}
@@ -176,7 +197,7 @@ export default function ClientesPage() {
                     <td className="py-4 px-5">
                       <div className="flex justify-end gap-2">
                         <Link href={`/admin/clientes/${c.id}`} title="Abrir" className="p-2 bg-green-100 hover:bg-green-200 text-green-700 rounded-lg"><Eye size={14} /></Link>
-                        <Link href={`/admin/clientes/${c.id}/editar`} title="Editar" className="p-2 bg-blue-100 hover:bg-blue-200 text-blue-700 rounded-lg"><Edit size={14} /></Link>
+                        {dados.pode_gerir !== false && <Link href={`/admin/clientes/${c.id}/editar`} title="Editar" className="p-2 bg-blue-100 hover:bg-blue-200 text-blue-700 rounded-lg"><Edit size={14} /></Link>}
                       </div>
                     </td>
                   </tr>

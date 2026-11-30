@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Search, X, UserPlus, Loader2, User } from "lucide-react";
+import { numeroCodigo } from "@/lib/texto";
 
 export type ValorCliente =
   | { modo: "existente"; id: number; nome: string; documento?: string; codigo?: string }
@@ -28,12 +29,12 @@ export default function SeletorCliente({
   onChange,
   obrigatorio,
 }: {
-  papel: "inquilino" | "proprietario";
+  papel: "inquilino" | "proprietario" | "fiador";
   valor: ValorCliente;
   onChange: (v: ValorCliente) => void;
   obrigatorio?: boolean;
 }) {
-  const rotulo = papel === "inquilino" ? "inquilino" : "proprietário";
+  const rotulo = papel === "inquilino" ? "inquilino" : papel === "fiador" ? "fiador" : "proprietário";
   const [termo, setTermo] = useState("");
   const [opcoes, setOpcoes] = useState<ClienteOpcao[]>([]);
   const [buscando, setBuscando] = useState(false);
@@ -91,7 +92,7 @@ export default function SeletorCliente({
         <div className="flex-1 min-w-0">
           <p className="font-bold text-gray-900 truncate">{valor.nome}</p>
           <p className="text-xs text-gray-500">
-            {[valor.codigo, valor.documento].filter(Boolean).join(" · ") || "Cliente cadastrado"}
+            {numeroCodigo(valor.codigo) || "Cliente cadastrado"}
           </p>
         </div>
         <button type="button" onClick={() => onChange(null)}
@@ -186,7 +187,7 @@ export default function SeletorCliente({
                 <div className="w-9 h-9 rounded-full bg-green-100 text-green-800 text-xs font-black flex items-center justify-center flex-shrink-0">{iniciais(c.nome)}</div>
                 <div className="flex-1 min-w-0">
                   <p className="font-bold text-sm text-gray-900 truncate">{c.nome}</p>
-                  <p className="text-xs text-gray-500 truncate">{[c.codigo, c.documento, c.telefone].filter(Boolean).join(" · ") || "Sem documento ou telefone"}</p>
+                  <p className="text-xs text-gray-500 truncate">{[numeroCodigo(c.codigo), c.telefone].filter(Boolean).join(" · ") || "Sem telefone"}</p>
                 </div>
                 <div className="flex flex-col items-end gap-0.5">
                   <div className="flex gap-1">

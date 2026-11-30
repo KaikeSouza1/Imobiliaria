@@ -423,6 +423,64 @@ Pedido do desenvolvedor em 30/11/2026. A migração `007` criou a tabela `vincul
 - **Rotas:** `POST /api/admin/clientes/[id]/vinculos` e `DELETE /api/admin/clientes/[id]/vinculos?vinculo_id=`. Elas ficam atrás do mesmo bloqueio de acesso do módulo.
 - **Verificação:** o teste ponta a ponta passou em 19 de 19 checagens, cobrindo vínculo sem contrato, duplicidade, a própria pessoa, cadastros inexistentes, vínculo por contrato, painéis dos dois lados, bloqueio de exclusão e remoção. Os dados de teste foram apagados.
 
+## 4.8 Registro: lote de ajustes pedidos pela equipe (30/11/2026)
+
+Pedidos da equipe da imobiliária após o primeiro uso, tratados em um lote só. A migração `008` criou a base (pasta do cliente, garantia do contrato e histórico).
+
+**Menu e aparência**
+- O menu lateral destaca a página em que o usuário está (antes só "Meus Imóveis" ficava marcado). Isso usa o componente `NavLink`.
+- Os filtros de status usam **uma palavra só**, igual para locação e venda: Ativo, Encerrado e Rescindido. A etiqueta Locação/Venda diferencia os tipos.
+- Na lista de contratos, os botões Antigo, Venda e Locação ficam em uma linha só, alinhados com a caixa de busca do topo.
+- No cadastro do cliente e do contrato, as opções de gerar documento, escolher o tipo e anexar PDF ficam na mesma linha.
+
+**Cadastro de clientes**
+- **Estado:** agora é um campo aberto onde se digita a sigla, com atalhos para **PR** e **SC**, em vez da lista longa para rolar.
+- **Código:** aparece só o número ("00001" em vez de "CL-00001"). O CPF saiu do subtítulo dos nomes nas buscas e na lista.
+- **Lista:** a coluna Cidade saiu. Entraram o **telefone**, o **inquilino ou proprietário** de cada cliente (quem é inquilino deste proprietário, ou de quem o inquilino aluga, sem abrir outra tela) e a **pasta física**.
+- **Pasta física** passou a existir também no cadastro do cliente, e a busca por cliente encontra pelo número da pasta.
+- O painel do cliente foi dividido em abas: Informações, Contratos e vínculos, Documentos e Histórico.
+
+**Contratos**
+- **Detalhe em abas:** Informações, Inquilino e proprietário, Garantia, Documentos e Histórico.
+- **Cadastro em etapas:** 1 Imóvel, 2 Partes, 3 Prazos e valores, 4 Garantia e observações. Cada etapa tem Voltar e Próximo, e na edição dá para salvar em qualquer etapa.
+- **Garantia do contrato:** fiador (cadastrado ou novo), caução, seguro-fiança, título de capitalização ou sem garantia, com valor e observação.
+- **Foto do imóvel:** aparece ao lado do contrato (lista, detalhe e painel do cliente). Clicar na foto ou no endereço abre, em **outra aba**, a página só com os dados do imóvel (`/admin/imovel/[id]`). Essa página mostra fotos, características, inquilino atual com telefone, proprietário e todos os contratos do imóvel. Ela não mostra nenhum CPF.
+
+**Histórico de alterações (quem mudou e quando)**
+- Cada criação, alteração ou exclusão de contrato e de cliente registra usuário, data e hora e, nas alterações, o valor de antes e o de depois. Exemplo: "Valor do aluguel: R$ 1.200,00 → R$ 1.350,00, por andre, 30/11/2026 15:20".
+- **CPF, RG e data de nascimento** registram só que mudaram, sem guardar o valor. Ao excluir um cliente, só o código fica no histórico.
+- Aparece na aba Histórico, visível só para a gestão.
+- Começou a ser guardado em 30/11/2026. Alterações anteriores não existem no histórico.
+- O histórico só identifica a pessoa se cada uma usar o próprio login. Se vários usarem o mesmo login, aparece só esse login.
+
+**Acesso dos corretores (consulta)**
+- Dois perfis, em `lib/permissoes.ts`:
+  - **Gestão** (portoadmin e andre): faz tudo.
+  - **Consulta** (todos os outros usuários, como os 5 corretores): só consulta.
+- **O corretor pode:** ver a lista e o painel dos clientes (nome, telefone, e-mail, inquilinos, proprietários e contratos), ver contratos (partes, telefones, imóvel, valor e prazos), usar a busca global e abrir a página do imóvel.
+- **O corretor não vê:** CPF, RG, nascimento, endereço e observações do cliente, documentos, histórico e observações internas dos contratos.
+- **O corretor não pode:** criar, editar, excluir, vincular, anexar nem gerar documentos. Isso é bloqueado no servidor, não só escondido na tela.
+- O menu dele mostra Contratos, Clientes e Busca Global, sem Documentos.
+- Para mudar o que o corretor vê, é só ajustar `lib/redacao.ts` e `lib/permissoes.ts`.
+
+**Verificação**
+- 109 testes passam.
+- O teste ponta a ponta passou em 60 de 60 checagens, com um usuário corretor temporário (apagado) e dados de teste. Cobriu:
+  - garantia por fiador e as validações;
+  - histórico de contrato e de cliente, sem vazar CPF nem RG;
+  - lista com relações e pasta;
+  - corretor vendo o permitido e sem CPF, e recebendo bloqueio em 10 rotas de escrita e de documentos;
+  - telas permitidas e telas bloqueadas por perfil;
+  - menu por perfil;
+  - gestor abrindo tudo;
+  - página do imóvel sem CPF.
+- Conferi o visual das telas novas em um navegador real.
+
+**Risco encontrado (a resolver)**
+- No login, quando uma conta da tabela `usuarios` ainda não tem senha, **a primeira senha digitada vira a senha oficial**. Hoje a conta `andre` está **sem senha**, e ela é gestora. Quem digitar "andre" no login com qualquer senha assume a conta e passa a ver CPFs e documentos. As outras cinco contas já têm senha.
+- Antes de abrir o módulo aos corretores, o André deve entrar e definir a senha, ou a conta deve ser bloqueada até lá.
+- As senhas dos corretores continuam guardadas em texto puro no banco.
+
 ## 5. O que preciso de você antes de fases específicas
 
 1. ~~Antes da Fase 1: extensões e banco de teste~~ (resolvido: produção liberada).

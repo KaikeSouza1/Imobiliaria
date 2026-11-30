@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Users, UserPlus, Loader2, Trash2, Link2, FileText, AlertCircle, Home } from "lucide-react";
+import { Users, UserPlus, Loader2, Trash2, Link2, FileText, AlertCircle, Home, ExternalLink, ImageOff } from "lucide-react";
+import { numeroCodigo } from "@/lib/texto";
 import SeletorCliente, { type ValorCliente } from "@/components/contratos/SeletorCliente";
 import SeletorImovel, { CartaoImovel, type ImovelOpcao } from "@/components/contratos/SeletorImovel";
 
@@ -16,6 +17,7 @@ export interface VinculoLinha {
   imovel_id: number | null;
   imovel_codigo: string | null;
   imovel_titulo: string | null;
+  imovel_imagem?: string | null;
 }
 
 export interface InquilinoPorContrato {
@@ -28,9 +30,10 @@ export interface InquilinoPorContrato {
 
 // Liga inquilinos a um proprietário sem precisar criar contrato. Também mostra os que já vêm de contratos.
 export default function VinculosInquilinos({
-  clienteId, ehProprietario, vinculosInquilinos, vinculosProprietarios, inquilinosPorContrato, onMudou,
+  clienteId, ehProprietario, podeGerir = true, vinculosInquilinos, vinculosProprietarios, inquilinosPorContrato, onMudou,
 }: {
   clienteId: number;
+  podeGerir?: boolean;
   ehProprietario: boolean;
   vinculosInquilinos: VinculoLinha[];
   vinculosProprietarios: VinculoLinha[];
@@ -104,12 +107,12 @@ export default function VinculosInquilinos({
   if (!ehProprietario && vinculosInquilinos.length === 0 && vinculosProprietarios.length === 0) return null;
 
   return (
-    <div className="bg-white rounded-[2rem] border border-gray-100 shadow-sm p-8">
+    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
       <div className="flex items-center justify-between flex-wrap gap-3 mb-5">
-        <h2 className="text-sm font-black text-gray-400 uppercase tracking-widest flex items-center gap-2">
-          <Users size={16} className="text-green-600" /> Inquilinos deste proprietário ({total})
+        <h2 className="text-xs font-black text-gray-500 uppercase tracking-widest flex items-center gap-2">
+          <Users size={14} className="text-green-600" /> Inquilinos deste proprietário ({total})
         </h2>
-        {!adicionando && (
+        {!adicionando && podeGerir && (
           <button type="button" onClick={() => setAdicionando(true)}
             className="flex items-center gap-2 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-700 hover:to-green-800 text-white px-4 py-2.5 rounded-xl font-bold text-xs shadow-md transition-all">
             <UserPlus size={14} /> Vincular inquilino
@@ -161,22 +164,32 @@ export default function VinculosInquilinos({
         <div className="space-y-2">
           {vinculosInquilinos.map((v) => (
             <div key={v.vinculo_id} className="flex items-center gap-3 bg-gray-50 rounded-xl px-4 py-3">
-              <div className="w-9 h-9 rounded-full bg-green-100 text-green-800 text-xs font-black flex items-center justify-center flex-shrink-0">
-                {v.nome.split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase()}
-              </div>
+              {v.imovel_id ? (
+                <a href={`/admin/imovel/${v.imovel_id}`} target="_blank" rel="noopener noreferrer" className="flex-shrink-0" title="Abrir os dados do imóvel em outra aba">
+                  {v.imovel_imagem
+                    // eslint-disable-next-line @next/next/no-img-element
+                    ? <img src={v.imovel_imagem} alt="" loading="lazy" className="w-20 h-14 rounded-lg object-cover bg-gray-100" />
+                    : <div className="w-20 h-14 rounded-lg bg-gray-100 text-gray-300 flex items-center justify-center"><ImageOff size={18} /></div>}
+                </a>
+              ) : (
+                <div className="w-9 h-9 rounded-full bg-green-100 text-green-800 text-xs font-black flex items-center justify-center flex-shrink-0">
+                  {v.nome.split(/\s+/).slice(0, 2).map((p) => p[0]).join("").toUpperCase()}
+                </div>
+              )}
               <div className="flex-1 min-w-0">
                 <Link href={`/admin/clientes/${v.cliente_id}`} className="font-bold text-sm text-gray-900 hover:text-green-700">{v.nome}</Link>
-                <p className="text-xs text-gray-500 truncate">
-                  {[v.codigo, v.telefone].filter(Boolean).join(" · ")}
-                  {v.imovel_id && <span className="inline-flex items-center gap-1 ml-2 text-gray-600 font-bold"><Home size={11} /> {v.imovel_codigo ? `#${v.imovel_codigo} ` : ""}{v.imovel_titulo}</span>}
-                </p>
+                <p className="text-xs text-gray-500 truncate">{[numeroCodigo(v.codigo), v.telefone].filter(Boolean).join(" · ")}</p>
+                {v.imovel_id && (
+                  <a href={`/admin/imovel/${v.imovel_id}`} target="_blank" rel="noopener noreferrer" title="Abrir os dados do imóvel em outra aba"
+                    className="inline-flex items-center gap-1 text-xs text-gray-700 font-bold hover:text-green-700 mt-0.5"><Home size={11} /> {v.imovel_codigo ? `#${v.imovel_codigo} ` : ""}{v.imovel_titulo} <ExternalLink size={10} className="text-gray-400" /></a>
+                )}
                 {v.observacao && <p className="text-xs text-gray-600 mt-0.5">{v.observacao}</p>}
               </div>
               {porContrato.has(v.cliente_id) && (
                 <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-blue-100 text-blue-800 flex items-center gap-1"><FileText size={10} /> {porContrato.get(v.cliente_id)} contrato(s)</span>
               )}
               <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-green-100 text-green-800">Vínculo manual</span>
-              <button type="button" onClick={() => remover(v)} title="Remover vínculo" className="p-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-lg"><Trash2 size={14} /></button>
+              {podeGerir && <button type="button" onClick={() => remover(v)} title="Remover vínculo" className="p-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-lg"><Trash2 size={14} /></button>}
             </div>
           ))}
           {soContrato.map((i) => (
@@ -186,7 +199,7 @@ export default function VinculosInquilinos({
               </div>
               <div className="flex-1 min-w-0">
                 <Link href={`/admin/clientes/${i.cliente_id}`} className="font-bold text-sm text-gray-900 hover:text-green-700">{i.nome}</Link>
-                <p className="text-xs text-gray-500">{[i.codigo, i.telefone].filter(Boolean).join(" · ")}</p>
+                <p className="text-xs text-gray-500">{[numeroCodigo(i.codigo), i.telefone].filter(Boolean).join(" · ")}</p>
               </div>
               <Link href={`/admin/busca?cliente_id=${i.cliente_id}`}
                 className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-blue-100 text-blue-800 flex items-center gap-1"><FileText size={10} /> {i.contratos} contrato(s)</Link>
@@ -205,7 +218,7 @@ export default function VinculosInquilinos({
                   <Link href={`/admin/clientes/${v.cliente_id}`} className="font-bold text-sm text-gray-900 hover:text-green-700">{v.nome}</Link>
                   <p className="text-xs text-gray-500">{v.imovel_id ? `${v.imovel_codigo ? `#${v.imovel_codigo} ` : ""}${v.imovel_titulo}` : "Sem imóvel específico"}{v.observacao ? ` · ${v.observacao}` : ""}</p>
                 </div>
-                <button type="button" onClick={() => remover(v)} title="Remover vínculo" className="p-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-lg"><Trash2 size={14} /></button>
+                {podeGerir && <button type="button" onClick={() => remover(v)} title="Remover vínculo" className="p-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-lg"><Trash2 size={14} /></button>}
               </div>
             ))}
           </div>

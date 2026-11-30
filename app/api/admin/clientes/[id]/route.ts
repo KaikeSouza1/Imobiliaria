@@ -3,6 +3,8 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "../../../auth/[...nextauth]/route";
 import { validarCliente } from "@/lib/clientes";
 import { buscarCliente, atualizarCliente, excluirCliente, ErroCliente } from "@/lib/clientes-db";
+import { usuarioDaSessao, ehGestorSessao } from "@/lib/sessao";
+import { redigirCliente } from "@/lib/redacao";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -26,7 +28,8 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
   try {
     const c = await buscarCliente(id);
     if (!c) return NextResponse.json({ error: "Cliente não encontrado" }, { status: 404 });
-    return NextResponse.json(c);
+    // Quem só consulta (corretores) recebe nome, telefone e vínculos, sem CPF, documentos nem histórico.
+    return NextResponse.json(ehGestorSessao(session) ? { ...c, pode_gerir: true } : redigirCliente(c));
   } catch (e) {
     return erro(e, "Erro ao buscar cliente");
   }
@@ -34,13 +37,15 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
 
 export async function PUT(req: NextRequest, { params }: Ctx) {
   const session = await getServerSession(authOptions);
-  if (!session) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
+  const usuario = usuarioDaSessao(session);
+  if (!session || !usuario) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
+  if (!ehGestorSessao(session)) return NextResponse.json({ error: "Você não tem permissão para alterar clientes." }, { status: 403 });
   const id = await idDe(params);
   if (!id) return NextResponse.json({ error: "Cliente não encontrado" }, { status: 404 });
   try {
     const v = validarCliente(await req.json().catch(() => null));
     if (!v.ok) return NextResponse.json({ error: v.erros.join(" "), erros: v.erros }, { status: 400 });
-    return NextResponse.json(await atualizarCliente(id, v.dados));
+    return NextResponse.json(await atualizarCliente(id, v.dados, usuario));
   } catch (e) {
     return erro(e, "Erro ao salvar cliente");
   }
@@ -48,11 +53,13 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
 
 export async function DELETE(_req: NextRequest, { params }: Ctx) {
   const session = await getServerSession(authOptions);
-  if (!session) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
+  const usuario = usuarioDaSessao(session);
+  if (!session || !usuario) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
+  if (!ehGestorSessao(session)) return NextResponse.json({ error: "Você não tem permissão para excluir clientes." }, { status: 403 });
   const id = await idDe(params);
   if (!id) return NextResponse.json({ error: "Cliente não encontrado" }, { status: 404 });
   try {
-    await excluirCliente(id);
+    await excluirCliente(id, usuario);
     return NextResponse.json({ success: true });
   } catch (e) {
     return erro(e, "Erro ao excluir cliente");

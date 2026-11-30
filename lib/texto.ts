@@ -14,6 +14,11 @@ export function escaparLike(texto: string): string {
   return texto.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
+// "CL-00001" -> "00001" (o prefixo só atrapalha na tela; o número basta para localizar).
+export function numeroCodigo(codigo: string | null | undefined): string {
+  return String(codigo ?? "").replace(/^[A-Za-z]{1,4}-/, "");
+}
+
 export function apenasDigitos(valor: string | null | undefined): string {
   return (valor || "").replace(/\D/g, "");
 }

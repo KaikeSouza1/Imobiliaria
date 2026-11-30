@@ -3,6 +3,7 @@ import { query, transacao } from "./db";
 import { escaparLike, apenasDigitos, mascararCpfCnpj } from "./texto";
 import { separarPalavras } from "./busca-contratos";
 import type { DadosCliente } from "./clientes";
+import { diffCampos, gravarHistorico, ROTULOS_CLIENTE } from "./historico";
 
 export class ErroCliente extends Error {
   constructor(message: string, public status = 400) {
@@ -11,7 +12,7 @@ export class ErroCliente extends Error {
 }
 
 const COLUNAS = [
-  "nome", "cpf_cnpj", "rg", "data_nascimento", "estado_civil", "profissao", "email", "telefone",
+  "nome", "cpf_cnpj", "rg", "data_nascimento", "estado_civil", "profissao", "numero_pasta", "email", "telefone",
   "cep", "logradouro", "numero", "complemento", "bairro", "cidade", "uf", "eh_proprietario", "eh_inquilino", "observacoes",
 ] as const;
 
@@ -33,7 +34,7 @@ export async function listarClientes(f: FiltrosClientes) {
       params.push(`%${digitos}%`);
       porDoc = ` OR c.cpf_cnpj LIKE $${params.length}`;
     }
-    cond.push(`(f_busca(c.nome) LIKE f_busca(${p}) OR f_busca(c.codigo) LIKE f_busca(${p}) OR f_busca(c.cidade) LIKE f_busca(${p})${porDoc})`);
+    cond.push(`(f_busca(c.nome) LIKE f_busca(${p}) OR f_busca(c.codigo) LIKE f_busca(${p}) OR f_busca(c.numero_pasta) LIKE f_busca(${p})${porDoc})`);
   }
   if (f.papel === "inquilino") cond.push("c.eh_inquilino");
   if (f.papel === "proprietario") cond.push("c.eh_proprietario");
@@ -41,7 +42,23 @@ export async function listarClientes(f: FiltrosClientes) {
   const porPagina = 25;
   const pagina = Math.max(1, Math.floor(Number(f.pagina) || 1));
   const r = await query(
-    `SELECT c.id, c.codigo, c.nome, c.cpf_cnpj, c.telefone, c.email, c.cidade, c.uf, c.eh_inquilino, c.eh_proprietario,
+    `SELECT c.id, c.codigo, c.nome, c.cpf_cnpj, c.telefone, c.email, c.numero_pasta, c.eh_inquilino, c.eh_proprietario,
+            -- Quem é inquilino deste proprietário (por contrato de locação ou vínculo manual), até 6, sem abrir outra tela
+            (SELECT COALESCE(json_agg(json_build_object('id', x.id, 'nome', x.nome) ORDER BY x.nome), '[]'::json) FROM (
+               SELECT DISTINCT q.id, q.nome FROM (
+                 SELECT inq.id, inq.nome FROM locacoes l JOIN clientes inq ON inq.id = l.inquilino_id
+                  WHERE l.proprietario_id = c.id AND l.tipo = 'locacao'
+                 UNION
+                 SELECT inq.id, inq.nome FROM vinculos_clientes v JOIN clientes inq ON inq.id = v.inquilino_id WHERE v.proprietario_id = c.id
+               ) q LIMIT 6) x) AS inquilinos,
+            -- E, para um inquilino, de quem ele aluga
+            (SELECT COALESCE(json_agg(json_build_object('id', x.id, 'nome', x.nome) ORDER BY x.nome), '[]'::json) FROM (
+               SELECT DISTINCT q.id, q.nome FROM (
+                 SELECT p.id, p.nome FROM locacoes l JOIN clientes p ON p.id = l.proprietario_id
+                  WHERE l.inquilino_id = c.id AND l.tipo = 'locacao'
+                 UNION
+                 SELECT p.id, p.nome FROM vinculos_clientes v JOIN clientes p ON p.id = v.proprietario_id WHERE v.inquilino_id = c.id
+               ) q LIMIT 6) x) AS proprietarios,
             (SELECT COUNT(*) FROM locacoes l WHERE l.inquilino_id = c.id OR l.proprietario_id = c.id)::int AS total_contratos,
             (SELECT COUNT(*) FROM imoveis i WHERE i.proprietario_id = c.id)::int AS total_imoveis,
             COUNT(*) OVER()::int AS total_geral
@@ -78,13 +95,14 @@ export async function resumoClientes() {
 export async function buscarCliente(id: number) {
   const r = await query("SELECT * FROM clientes WHERE id = $1", [id]);
   if (!r.rows[0]) return null;
-  const [contratos, imoveis, documentos, vinculosInq, vinculosProp, inqPorContrato] = await Promise.all([
+  const [contratos, imoveis, documentos, vinculosInq, vinculosProp, inqPorContrato, historico] = await Promise.all([
     query(
       `SELECT l.id, l.codigo, l.tipo, l.status, l.valor_aluguel, l.valor_venda, l.data_inicio, l.data_fim,
               CASE WHEN l.inquilino_id = $1 THEN 'inquilino' ELSE 'proprietario' END AS papel,
               coalesce(inq.nome, l.locatario_nome) AS inquilino_nome, prop.nome AS proprietario_nome,
               coalesce(i.codigo, l.imovel_codigo_legado) AS imovel_codigo, i.titulo AS imovel_titulo,
-              coalesce(NULLIF(concat_ws(', ', i.endereco, i.bairro, i.cidade), ''), l.imovel_endereco_legado) AS imovel_endereco
+              coalesce(NULLIF(concat_ws(', ', i.endereco, i.bairro, i.cidade), ''), l.imovel_endereco_legado) AS imovel_endereco,
+              l.imovel_id, i.imagem_url AS imovel_imagem
          FROM locacoes l
          LEFT JOIN imoveis i ON i.id = l.imovel_id
          LEFT JOIN clientes inq ON inq.id = l.inquilino_id
@@ -105,7 +123,7 @@ export async function buscarCliente(id: number) {
     // Inquilinos ligados manualmente a este proprietário (sem contrato)
     query(
       `SELECT v.id AS vinculo_id, v.observacao, v.criado_em, c.id AS cliente_id, c.codigo, c.nome, c.telefone,
-              i.id AS imovel_id, i.codigo AS imovel_codigo, i.titulo AS imovel_titulo
+              i.id AS imovel_id, i.codigo AS imovel_codigo, i.titulo AS imovel_titulo, i.imagem_url AS imovel_imagem
          FROM vinculos_clientes v
          JOIN clientes c ON c.id = v.inquilino_id
          LEFT JOIN imoveis i ON i.id = v.imovel_id
@@ -116,7 +134,7 @@ export async function buscarCliente(id: number) {
     // Proprietários aos quais esta pessoa (inquilino) foi ligada manualmente
     query(
       `SELECT v.id AS vinculo_id, v.observacao, v.criado_em, c.id AS cliente_id, c.codigo, c.nome, c.telefone,
-              i.id AS imovel_id, i.codigo AS imovel_codigo, i.titulo AS imovel_titulo
+              i.id AS imovel_id, i.codigo AS imovel_codigo, i.titulo AS imovel_titulo, i.imagem_url AS imovel_imagem
          FROM vinculos_clientes v
          JOIN clientes c ON c.id = v.proprietario_id
          LEFT JOIN imoveis i ON i.id = v.imovel_id
@@ -134,6 +152,11 @@ export async function buscarCliente(id: number) {
         ORDER BY c.nome`,
       [id]
     ),
+    query(
+      `SELECT id, acao, usuario, campo, antes, depois, em FROM historico_alteracoes
+        WHERE entidade = 'cliente' AND entidade_id = $1 ORDER BY em DESC, id DESC LIMIT 200`,
+      [id]
+    ),
   ]);
   return {
     ...r.rows[0],
@@ -143,6 +166,7 @@ export async function buscarCliente(id: number) {
     vinculos_inquilinos: vinculosInq.rows,
     vinculos_proprietarios: vinculosProp.rows,
     inquilinos_por_contrato: inqPorContrato.rows,
+    historico: historico.rows,
   };
 }
 
@@ -189,7 +213,7 @@ function traduzirErro(e: unknown): never {
   throw e;
 }
 
-export async function criarCliente(d: DadosCliente) {
+export async function criarCliente(d: DadosCliente, usuario: string) {
   try {
     return await transacao(async (c) => {
       const r = await c.query(
@@ -199,6 +223,7 @@ export async function criarCliente(d: DadosCliente) {
       const id = r.rows[0].id as number;
       const codigo = `CL-${String(id).padStart(5, "0")}`;
       await c.query("UPDATE clientes SET codigo = $1 WHERE id = $2", [codigo, id]);
+      await gravarHistorico(c, "cliente", id, "criou", usuario);
       return { id, codigo };
     });
   } catch (e) {
@@ -206,15 +231,20 @@ export async function criarCliente(d: DadosCliente) {
   }
 }
 
-export async function atualizarCliente(id: number, d: DadosCliente) {
+export async function atualizarCliente(id: number, d: DadosCliente, usuario: string) {
   try {
-    const r = await query(
-      `UPDATE clientes SET ${COLUNAS.map((k, i) => `${k} = $${i + 1}`).join(", ")}, atualizado_em = NOW()
-        WHERE id = $${COLUNAS.length + 1} RETURNING id`,
-      [...COLUNAS.map((k) => d[k]), id]
-    );
-    if (!r.rows[0]) throw new ErroCliente("Cliente não encontrado.", 404);
-    return { id };
+    return await transacao(async (c) => {
+      const antes = (await c.query("SELECT * FROM clientes WHERE id = $1 FOR UPDATE", [id])).rows[0];
+      if (!antes) throw new ErroCliente("Cliente não encontrado.", 404);
+      await c.query(
+        `UPDATE clientes SET ${COLUNAS.map((k, i) => `${k} = $${i + 1}`).join(", ")}, atualizado_em = NOW()
+          WHERE id = $${COLUNAS.length + 1}`,
+        [...COLUNAS.map((k) => d[k]), id]
+      );
+      const depois = (await c.query("SELECT * FROM clientes WHERE id = $1", [id])).rows[0];
+      await gravarHistorico(c, "cliente", id, "alterou", usuario, diffCampos(antes, depois, ROTULOS_CLIENTE));
+      return { id };
+    });
   } catch (e) {
     if (e instanceof ErroCliente) throw e;
     traduzirErro(e);
@@ -222,7 +252,7 @@ export async function atualizarCliente(id: number, d: DadosCliente) {
 }
 
 // Só exclui quem não tem contrato, imóvel nem documento vinculado (os dados pessoais saem do banco de verdade).
-export async function excluirCliente(id: number) {
+export async function excluirCliente(id: number, usuario: string) {
   const v = await query(
     `SELECT (SELECT COUNT(*) FROM locacoes WHERE inquilino_id = $1 OR proprietario_id = $1)::int AS contratos,
             (SELECT COUNT(*) FROM imoveis WHERE proprietario_id = $1)::int AS imoveis,
@@ -240,6 +270,10 @@ export async function excluirCliente(id: number) {
     ].filter(Boolean);
     throw new ErroCliente(`Este cliente tem ${partes.join(", ")} vinculado(s) e não pode ser excluído.`, 409);
   }
-  const r = await query("DELETE FROM clientes WHERE id = $1 RETURNING id", [id]);
-  if (!r.rows[0]) throw new ErroCliente("Cliente não encontrado.", 404);
+  await transacao(async (c) => {
+    const r = await c.query("DELETE FROM clientes WHERE id = $1 RETURNING id, codigo", [id]);
+    if (!r.rows[0]) throw new ErroCliente("Cliente não encontrado.", 404);
+    // Só o código fica no histórico: os dados pessoais saem de verdade (LGPD).
+    await gravarHistorico(c, "cliente", id, "excluiu", usuario, [{ campo: "Código", antes: r.rows[0].codigo ?? null, depois: null }]);
+  });
 }

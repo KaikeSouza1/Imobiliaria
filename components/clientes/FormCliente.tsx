@@ -15,6 +15,7 @@ export interface ClienteCarregado {
   data_nascimento: string | null;
   estado_civil: string | null;
   profissao: string | null;
+  numero_pasta: string | null;
   email: string | null;
   telefone: string | null;
   cep: string | null;
@@ -36,7 +37,7 @@ const CLASSE_LABEL = "text-[10px] font-black text-gray-400 uppercase tracking-wi
 
 type Campos = Omit<ClienteCarregado, "id" | "codigo" | "eh_proprietario" | "eh_inquilino">;
 const CAMPOS_TEXTO: (keyof Campos)[] = [
-  "nome", "cpf_cnpj", "rg", "data_nascimento", "estado_civil", "profissao", "email", "telefone",
+  "nome", "cpf_cnpj", "rg", "data_nascimento", "estado_civil", "profissao", "numero_pasta", "email", "telefone",
   "cep", "logradouro", "numero", "complemento", "bairro", "cidade", "uf", "observacoes",
 ];
 
@@ -145,7 +146,8 @@ export default function FormCliente({ cliente, papelInicial }: { cliente?: Clien
                   {ESTADOS_CIVIS.map((e) => <option key={e} value={e}>{e}</option>)}
                 </select>
               </div>
-              {campo("profissao", "Profissão", {}, "sm:col-span-2")}
+              {campo("profissao", "Profissão")}
+              {campo("numero_pasta", "Pasta física", { placeholder: "Ex: 12" })}
             </div>
           </div>
         </div>
@@ -167,14 +169,23 @@ export default function FormCliente({ cliente, papelInicial }: { cliente?: Clien
               {campo("logradouro", "Rua / Avenida", {}, "col-span-4")}
               {campo("numero", "Número", {}, "col-span-2")}
               {campo("complemento", "Complemento", {}, "col-span-4")}
-              {campo("bairro", "Bairro", {}, "col-span-2")}
+              {campo("bairro", "Bairro", {}, "col-span-3")}
               {campo("cidade", "Cidade", {}, "col-span-3")}
-              <div className="col-span-1">
-                <label className={CLASSE_LABEL}>UF</label>
-                <select name="uf" value={form.uf} onChange={handle} className={`${CLASSE_INPUT} px-2`}>
-                  <option value="">—</option>
-                  {UFS.map((u) => <option key={u} value={u}>{u}</option>)}
-                </select>
+              {/* Estado: campo aberto (digita a sigla) com atalhos para os mais usados, sem lista longa para rolar */}
+              <div className="col-span-6">
+                <label className={CLASSE_LABEL}>Estado (UF)</label>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <input
+                    name="uf" value={form.uf} list="lista-ufs" maxLength={2} autoComplete="off"
+                    onChange={(e) => setForm((f) => ({ ...f, uf: e.target.value.toUpperCase().replace(/[^A-Za-z]/g, "") }))}
+                    className={`${CLASSE_INPUT} w-24 text-center tracking-widest uppercase`} placeholder="PR" aria-label="Estado (sigla)" />
+                  {["PR", "SC"].map((u) => (
+                    <button key={u} type="button" onClick={() => setForm((f) => ({ ...f, uf: u }))}
+                      className={`px-4 py-2 rounded-xl text-xs font-black border transition-all ${form.uf === u ? "bg-[#0f2e20] text-white border-[#0f2e20]" : "bg-white text-gray-600 border-gray-200 hover:border-green-400"}`}>{u}</button>
+                  ))}
+                  <span className="text-[11px] text-gray-400">ou digite a sigla de outro estado</span>
+                  <datalist id="lista-ufs">{UFS.map((u) => <option key={u} value={u} />)}</datalist>
+                </div>
               </div>
             </div>
           </div>

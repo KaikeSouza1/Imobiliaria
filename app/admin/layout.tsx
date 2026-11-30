@@ -1,13 +1,14 @@
 import Link from "next/link";
-import { Home, PlusCircle, LogOut, Sparkles, MessageSquare, BarChart3, FileText, Users, FolderOpen, Search } from "lucide-react";
+import { LogOut, Sparkles } from "lucide-react";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "../api/auth/[...nextauth]/route";
 import type { Session } from "next-auth";
 import { redirect } from "next/navigation";
 import { query } from "@/lib/db";
 import { moduloContratosVisivel } from "@/lib/modulo-contratos";
-import { podeUsarModuloContratos } from "@/lib/permissoes";
+import { ehGestor } from "@/lib/permissoes";
 import BuscaGlobalTopo from "@/components/BuscaGlobalTopo";
+import NavLink from "@/components/admin/NavLink";
 
 async function getNotificacoes() {
   try {
@@ -28,8 +29,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const totalNovos = await getNotificacoes();
 
   const adminUser = process.env.ADMIN_USER ? process.env.ADMIN_USER.replace(/^"|"$/g, "").toLowerCase() : undefined;
-  // Módulo de contratos: liberado no código e só para os usuários de lib/permissoes.ts.
-  const mostrarModulo = moduloContratosVisivel() && podeUsarModuloContratos((session.user as { username?: string }).username);
+  // Módulo de contratos: liberado no código. Todos veem Contratos, Clientes e Busca (consulta);
+  // só os gestores de lib/permissoes.ts veem Documentos e podem criar/editar.
+  const mostrarModulo = moduloContratosVisivel();
+  const gestor = ehGestor((session.user as { username?: string }).username);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-gray-50 to-green-50 font-sans flex">
@@ -52,76 +55,26 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
         {/* NAVEGAÇÃO */}
         <nav className="flex-1 p-6 space-y-2 overflow-y-auto">
-          <Link
-            href="/admin/imoveis"
-            className="flex items-center gap-3 p-4 rounded-xl bg-green-700/30 hover:bg-green-700/50 transition-all text-white font-bold group"
-          >
-            <Home size={20} className="group-hover:scale-110 transition-transform" />
-            <span>Meus Imóveis</span>
-          </Link>
-
-          <Link
-            href="/admin/imoveis/novo"
-            className="flex items-center gap-3 p-4 rounded-xl hover:bg-white/5 transition-all text-green-100 font-bold group"
-          >
-            <PlusCircle size={20} className="group-hover:scale-110 transition-transform" />
-            <span>Cadastrar Novo</span>
-          </Link>
+          <NavLink href="/admin/imoveis" rotulo="Meus Imóveis" icone="home" ignorar={["/admin/imoveis/novo"]} />
+          <NavLink href="/admin/imoveis/novo" rotulo="Cadastrar Novo" icone="novo" />
 
           {/* MÓDULO DE CONTRATOS (liberado por lib/modulo-contratos.ts) */}
           {mostrarModulo && (
             <>
               <p className="pt-4 pb-1 px-4 text-[10px] font-black text-green-400/70 uppercase tracking-widest">Locação</p>
-              {([
-                ["/admin/locacoes", "Contratos", FileText],
-                ["/admin/clientes", "Clientes", Users],
-                ["/admin/documentos", "Documentos", FolderOpen],
-                ["/admin/busca", "Busca Global", Search],
-              ] as const).map(([href, rotulo, Icone]) => (
-                <Link
-                  key={href}
-                  href={href}
-                  className="flex items-center gap-3 p-4 rounded-xl hover:bg-white/5 transition-all text-green-100 font-bold group"
-                >
-                  <Icone size={20} className="group-hover:scale-110 transition-transform" />
-                  <span>{rotulo}</span>
-                </Link>
-              ))}
+              <NavLink href="/admin/locacoes" rotulo="Contratos" icone="contratos" />
+              <NavLink href="/admin/clientes" rotulo="Clientes" icone="clientes" />
+              {gestor && <NavLink href="/admin/documentos" rotulo="Documentos" icone="documentos" />}
+              <NavLink href="/admin/busca" rotulo="Busca Global" icone="busca" />
               <p className="pt-4 pb-1 px-4 text-[10px] font-black text-green-400/70 uppercase tracking-widest">Atendimento</p>
             </>
           )}
 
-          {/* LINK MENSAGENS COM BADGE */}
-          <Link
-            href="/admin/mensagens"
-            className="flex items-center gap-3 p-4 rounded-xl hover:bg-white/5 transition-all text-green-100 font-bold group relative"
-          >
-            <MessageSquare size={20} className="group-hover:scale-110 transition-transform" />
-            <span>Mensagens</span>
-            {totalNovos > 0 && (
-              <span className="ml-auto bg-red-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full min-w-[20px] text-center animate-pulse">
-                {totalNovos}
-              </span>
-            )}
-          </Link>
-
-          {/* LINK CRM */}
-          <Link
-            href="/crm"
-            className="flex items-center gap-3 p-4 rounded-xl hover:bg-white/5 transition-all text-green-100 font-bold group relative"
-          >
-            <BarChart3 size={20} className="group-hover:scale-110 transition-transform" />
-            <span>Master CRM</span>
-          </Link>
+          <NavLink href="/admin/mensagens" rotulo="Mensagens" icone="mensagens" badge={totalNovos} />
+          <NavLink href="/crm" rotulo="Master CRM" icone="crm" />
 
           {((session.user as any).username?.toLowerCase() === adminUser) && (
-            <Link
-              href="/admin/corretores"
-              className="flex items-center gap-3 p-4 rounded-xl hover:bg-white/5 transition-all text-green-100 font-bold group relative"
-            >
-              <PlusCircle size={20} className="group-hover:scale-110 transition-transform" />
-              <span>Corretores</span>
-            </Link>
+            <NavLink href="/admin/corretores" rotulo="Corretores" icone="novo" />
           )}
         </nav>
 
